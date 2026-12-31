@@ -214,4 +214,37 @@ func TestCompareSemverAndUpdateManifest(t *testing.T) {
 	}
 }
 
+func TestPerformancePresetsAndUHID(t *testing.T) {
+	sz, br, fps, lbl := ResolvePerformancePreset("smooth")
+	if sz != 1024 || br != "2M" || fps != 60 || lbl != "Smooth (Wi-Fi)" {
+		t.Fatalf("unexpected smooth preset: %d %s %d %s", sz, br, fps, lbl)
+	}
+	if NextPerformanceMode("smooth") != "balanced" || NextPerformanceMode("balanced") != "hd" || NextPerformanceMode("hd") != "smooth" {
+		t.Fatal("unexpected preset cycling order")
+	}
+
+	cfg := DefaultConfig()
+	cfg.PerformanceMode = "smooth"
+	cfg.UseUHIDMouse = true
+	args := BuildScrcpyArgs("192.168.0.105:5555", cfg, false)
+	want := map[string]bool{
+		"--video-codec=h264": false,
+		"--max-size=1024":    false,
+		"--video-bit-rate=2M": false,
+		"--mouse=uhid":       false,
+		"--keyboard=uhid":    false,
+	}
+	for _, a := range args {
+		if _, ok := want[a]; ok {
+			want[a] = true
+		}
+	}
+	for k, ok := range want {
+		if !ok {
+			t.Fatalf("expected flag %s in args %v", k, args)
+		}
+	}
+}
+
+
 

@@ -312,9 +312,17 @@ func resolveOrConnectDevice(adbPath string, cfg *BridgeConfig) (AdbDevice, bool,
 	return AdbDevice{}, false, errors.New("no phone found: plug in USB once or click 'Pair Wi-Fi'")
 }
 
+func stopExistingScrcpy() {
+	_, _, _ = runHiddenCmd("taskkill.exe", []string{"/F", "/IM", "scrcpy.exe"}, 3*time.Second)
+	time.Sleep(250 * time.Millisecond)
+}
+
 func startScrcpy(scrcpyPath, serial string, cfg BridgeConfig) (*exec.Cmd, error) {
-	launch := func(noAudio bool) (*exec.Cmd, error) {
-		args := BuildScrcpyArgs(serial, cfg, noAudio)
+	// Prevent duplicate scrcpy streams from fighting over the phone encoder/Wi-Fi.
+	stopExistingScrcpy()
+
+	launch := func(c BridgeConfig, noAudio bool) (*exec.Cmd, error) {
+		args := BuildScrcpyArgs(serial, c, noAudio)
 		cmd := exec.Command(scrcpyPath, args...)
 		cmd.Dir = filepath.Dir(scrcpyPath)
 		cmd.SysProcAttr = &syscall.SysProcAttr{
@@ -327,26 +335,43 @@ func startScrcpy(scrcpyPath, serial string, cfg BridgeConfig) (*exec.Cmd, error)
 		return cmd, nil
 	}
 
-	cmd, err := launch(false)
-	if err != nil {
-		return nil, err
+	tryLaunch := func(c BridgeConfig, noAudio bool) (*exec.Cmd, error) {
+		cmd, err := launch(c, noAudio)
+		if err != nil {
+			return nil, err
+		}
+		done := make(chan error, 1)
+		go func() {
+			done <- cmd.Wait()
+		}()
+		select {
+		case waitErr := <-done:
+			return cmd, waitErr
+		case <-time.After(1600 * time.Millisecond):
+			return cmd, nil
+		}
 	}
 
-	// Quick exit check: if Android < 11 rejects --audio-source=output, retry with --no-audio
-	done := make(chan error, 1)
-	go func() {
-		done <- cmd.Wait()
-	}()
-
-	select {
-	case waitErr := <-done:
-		if waitErr != nil && cfg.EnableAudio {
-			return launch(true)
-		}
-		return cmd, waitErr
-	case <-time.After(1600 * time.Millisecond):
+	cmd, err := tryLaunch(cfg, false)
+	if err == nil {
 		return cmd, nil
 	}
+
+	// Retry without audio for Android < 11 or restricted audio capture
+	if cfg.EnableAudio {
+		if cmd2, err2 := tryLaunch(cfg, true); err2 == nil {
+			return cmd2, nil
+		}
+	}
+
+	// Retry without UHID flags on devices/older scrcpy that reject them
+	if cfg.UseUHIDMouse {
+		fb := cfg
+		fb.UseUHIDMouse = false
+		return tryLaunch(fb, true)
+	}
+
+	return cmd, err
 }
 
 func shellOpen(target string) error {

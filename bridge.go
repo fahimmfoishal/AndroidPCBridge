@@ -256,18 +256,39 @@ func ParseIPPort(input string, defaultPort int) (string, int, bool) {
 	return ip, port, true
 }
 
-func BuildScrcpyArgs(serial string, cfg BridgeConfig, forceNoAudio bool) []string {
-	maxFPS := cfg.MaxFPS
-	if maxFPS <= 0 {
-		maxFPS = 60
+// ResolvePerformancePreset returns (maxSize, bitRate, maxFPS, shortLabel) for a given mode.
+func ResolvePerformancePreset(mode string) (int, string, int, string) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "balanced":
+		return 1280, "4M", 60, "Balanced"
+	case "hd":
+		return 1920, "8M", 60, "HD (USB/5GHz)"
+	default:
+		return 1024, "2M", 60, "Smooth (Wi-Fi)"
 	}
-	bitRate := cfg.VideoBitRate
-	if bitRate == "" {
-		bitRate = "8M"
+}
+
+func NextPerformanceMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "smooth":
+		return "balanced"
+	case "balanced":
+		return "hd"
+	default:
+		return "smooth"
+	}
+}
+
+func BuildScrcpyArgs(serial string, cfg BridgeConfig, forceNoAudio bool) []string {
+	maxSize, bitRate, maxFPS, _ := ResolvePerformancePreset(cfg.PerformanceMode)
+	if cfg.MaxFPS > 0 && cfg.MaxFPS < maxFPS {
+		maxFPS = cfg.MaxFPS
 	}
 	args := []string{
 		"-s", serial,
 		"--window-title=My Android Phone",
+		"--video-codec=h264",
+		fmt.Sprintf("--max-size=%d", maxSize),
 		fmt.Sprintf("--max-fps=%d", maxFPS),
 		fmt.Sprintf("--video-bit-rate=%s", bitRate),
 	}
@@ -276,6 +297,9 @@ func BuildScrcpyArgs(serial string, cfg BridgeConfig, forceNoAudio bool) []strin
 	}
 	if cfg.TurnScreenOff {
 		args = append(args, "--turn-screen-off")
+	}
+	if cfg.UseUHIDMouse {
+		args = append(args, "--mouse=uhid", "--keyboard=uhid")
 	}
 	if cfg.EnableAudio && !forceNoAudio {
 		args = append(args, "--audio-source=output")
@@ -357,7 +381,7 @@ func ExtractZipSafe(zipPath, destDir string) error {
 }
 
 // AppVersion is the current release version of AndroidPCBridge.exe.
-const AppVersion = "1.1.1"
+const AppVersion = "1.2.0"
 
 // UpdateManifest describes an available remote update for AndroidPCBridge.exe.
 type UpdateManifest struct {

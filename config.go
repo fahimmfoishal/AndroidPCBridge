@@ -24,6 +24,9 @@ type BridgeConfig struct {
 	PlayRingSoundOnPC      bool   `json:"playRingSoundOnPc"`
 	UpdateURL              string `json:"updateUrl"`
 	AutoCheckUpdate        bool   `json:"autoCheckUpdate"`
+	PerformanceMode        string `json:"performanceMode"`
+	MaxSize                int    `json:"maxSize"`
+	UseUHIDMouse           bool   `json:"useUhidMouse"`
 }
 
 func DefaultConfig() BridgeConfig {
@@ -34,7 +37,7 @@ func DefaultConfig() BridgeConfig {
 		PreferWifi:             true,
 		EnableAudio:            true,
 		MaxFPS:                 60,
-		VideoBitRate:           "8M",
+		VideoBitRate:           "2M",
 		StayAwake:              true,
 		TurnScreenOff:          false,
 		AutoLaunchWhatsApp:     false,
@@ -44,6 +47,9 @@ func DefaultConfig() BridgeConfig {
 		PlayRingSoundOnPC:      true,
 		UpdateURL:              "https://raw.githubusercontent.com/fahimmfoishal/AndroidPCBridge/main/version.json",
 		AutoCheckUpdate:        true,
+		PerformanceMode:        "smooth",
+		MaxSize:                1024,
+		UseUHIDMouse:           false,
 	}
 }
 
@@ -63,13 +69,17 @@ func LoadConfigFromPath(path string) BridgeConfig {
 		cfg.MaxFPS = 60
 	}
 	if cfg.VideoBitRate == "" {
-		cfg.VideoBitRate = "8M"
+		cfg.VideoBitRate = "2M"
 	}
 	if cfg.CallPollIntervalMs < 600 {
 		cfg.CallPollIntervalMs = 1200
 	}
 	if cfg.UpdateURL == "" {
 		cfg.UpdateURL = DefaultConfig().UpdateURL
+	}
+	mode := cfg.PerformanceMode
+	if mode != "smooth" && mode != "balanced" && mode != "hd" {
+		cfg.PerformanceMode = "smooth"
 	}
 	return cfg
 }
