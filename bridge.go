@@ -357,7 +357,7 @@ func ExtractZipSafe(zipPath, destDir string) error {
 }
 
 // AppVersion is the current release version of AndroidPCBridge.exe.
-const AppVersion = "1.1.0"
+const AppVersion = "1.1.1"
 
 // UpdateManifest describes an available remote update for AndroidPCBridge.exe.
 type UpdateManifest struct {

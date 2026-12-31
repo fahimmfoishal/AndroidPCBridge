@@ -28,6 +28,7 @@ const (
 	bsOwnerDraw        = 0x0000000B
 	esAutoHScroll      = 0x0080
 	ssLeft             = 0x0000
+	ssNoPrefix         = 0x0080
 	odsSelected        = 0x0001
 	dtCenter           = 0x0001
 	dtVCenter          = 0x0004
@@ -466,7 +467,7 @@ func (a *App) addLabel(parent uintptr, text string, x, y, w, h int32, font uintp
 		0,
 		uintptr(unsafe.Pointer(u16("STATIC"))),
 		uintptr(unsafe.Pointer(u16(text))),
-		wsChild|wsVisible|ssLeft,
+		wsChild|wsVisible|ssLeft|ssNoPrefix,
 		uintptr(a.s(x)), uintptr(a.s(y)), uintptr(a.s(w)), uintptr(a.s(h)),
 		parent, 0, a.hInstance, 0,
 	)
