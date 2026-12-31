@@ -118,6 +118,7 @@ const (
 	idChkPlayRing   = 113
 	idChkAudio      = 114
 	idChkUHID       = 115
+	idChkAutoBoot   = 116
 	idBtnPair       = 120
 	idBtnInstall    = 121
 	idBtnShortcut   = 122
@@ -558,6 +559,8 @@ func (a *App) isChecked(id int) bool {
 		return a.cfg.EnableAudio
 	case idChkUHID:
 		return a.cfg.UseUHIDMouse
+	case idChkAutoBoot:
+		return a.cfg.StartWithWindows
 	}
 	return false
 }
@@ -764,7 +767,23 @@ func (a *App) doConnect() {
 		}
 
 		a.postLog("Connecting to Android phone (Wi-Fi / USB)...")
-		dev, ok, err := resolveOrConnectDevice(tools.Adb, &cfg)
+		maxAttempts := 1
+		if a.autoConnect {
+			maxAttempts = 4
+		}
+		var dev AdbDevice
+		var ok bool
+		var err error
+		for attempt := 1; attempt <= maxAttempts; attempt++ {
+			dev, ok, err = resolveOrConnectDevice(tools.Adb, &cfg)
+			if ok && err == nil {
+				break
+			}
+			if attempt < maxAttempts {
+				a.postLog(fmt.Sprintf("Waiting for phone on Wi-Fi (%d/%d)...", attempt, maxAttempts))
+				time.Sleep(4 * time.Second)
+			}
+		}
 		if !ok || err != nil {
 			a.postLog(err.Error())
 			_, _, _ = procPostMessageW.Call(a.mainWnd, wmAppStatus, 0, 0)
@@ -1506,6 +1525,21 @@ func (a *App) mainWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uint
 			_ = SaveConfigToPath(ConfigFilePath(), cfg)
 			_, _, _ = procInvalidateRect.Call(lParam, 0, 1)
 			a.postLog("UHID Mouse Fix saved! Reconnect Phone Screen to apply.")
+		case idChkAutoBoot:
+			a.mu.Lock()
+			newVal := !a.cfg.StartWithWindows
+			a.cfg.StartWithWindows = newVal
+			cfg := a.cfg
+			a.mu.Unlock()
+			_ = SaveConfigToPath(ConfigFilePath(), cfg)
+			_, _, _ = procInvalidateRect.Call(lParam, 0, 1)
+			if err := setStartWithWindows(newVal); err != nil {
+				a.postLog("Auto-start error: " + err.Error())
+			} else if newVal {
+				a.postLog("Auto-Connect ON! Will launch & connect when Windows starts.")
+			} else {
+				a.postLog("Auto-Connect on Windows boot turned OFF.")
+			}
 		case idBtnPerfMode:
 			a.mu.Lock()
 			a.cfg.PerformanceMode = NextPerformanceMode(a.cfg.PerformanceMode)
@@ -1600,7 +1634,7 @@ func RunApp(autoConnect bool) {
 	_, _, _ = procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
 	winW := app.s(450)
-	winH := app.s(714)
+	winH := app.s(740)
 	sw, _, _ := procGetSystemMetrics.Call(0)
 	sh, _, _ := procGetSystemMetrics.Call(1)
 	x := (int32(sw) - winW) / 2
@@ -1647,21 +1681,22 @@ func RunApp(autoConnect bool) {
 	app.addCheckbox(hwnd, idChkPlayRing, "Play Ring Sound on PC", 222, 426, 192, 24)
 	app.addCheckbox(hwnd, idChkAudio, "Phone Audio on PC", 20, 452, 196, 24)
 	app.addCheckbox(hwnd, idChkUHID, "UHID Mouse Fix", 222, 452, 192, 24)
+	app.addCheckbox(hwnd, idChkAutoBoot, "Start & Auto-Connect when PC turns on", 20, 478, 394, 24)
 
 	// Performance / FPS preset cycle button
 	sz0, br0, _, lbl0 := ResolvePerformancePreset(app.cfg.PerformanceMode)
-	app.btnPerfMode = app.addButton(hwnd, idBtnPerfMode, fmt.Sprintf("FPS Mode: %s (%dp / %s)", lbl0, sz0, br0), 20, 484, 394, 32, colorBtnSlate, colorBtnSlateDark, colorCardBorder, app.fSmall)
+	app.btnPerfMode = app.addButton(hwnd, idBtnPerfMode, fmt.Sprintf("FPS Mode: %s (%dp / %s)", lbl0, sz0, br0), 20, 510, 394, 32, colorBtnSlate, colorBtnSlateDark, colorCardBorder, app.fSmall)
 
 	// Utility Buttons
-	app.addButton(hwnd, idBtnPair, "Pair Wi-Fi (IP / Code)", 20, 524, 192, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fNorm)
-	app.addButton(hwnd, idBtnInstall, "Install scrcpy / WhatsApp", 222, 524, 192, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fNorm)
-	app.addButton(hwnd, idBtnShortcut, "Create Desktop Shortcut", 20, 562, 192, 30, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
-	app.addButton(hwnd, idBtnDisconnect, "Disconnect Wi-Fi", 222, 562, 192, 30, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
-	app.addButton(hwnd, idBtnArrange, "Arrange Unified View (Phone + WA)", 20, 598, 264, 32, colorBtnSlate, colorBtnSlateDark, colorCardBorder, app.fSmall)
-	app.addButton(hwnd, idBtnUpdate, "Check Update", 294, 598, 120, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
+	app.addButton(hwnd, idBtnPair, "Pair Wi-Fi (IP / Code)", 20, 550, 192, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fNorm)
+	app.addButton(hwnd, idBtnInstall, "Install scrcpy / WhatsApp", 222, 550, 192, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fNorm)
+	app.addButton(hwnd, idBtnShortcut, "Create Desktop Shortcut", 20, 588, 192, 30, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
+	app.addButton(hwnd, idBtnDisconnect, "Disconnect Wi-Fi", 222, 588, 192, 30, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
+	app.addButton(hwnd, idBtnArrange, "Arrange Unified View (Phone + WA)", 20, 624, 264, 32, colorBtnSlate, colorBtnSlateDark, colorCardBorder, app.fSmall)
+	app.addButton(hwnd, idBtnUpdate, "Check Update", 294, 624, 120, 32, colorBtnCard, colorBtnCardDark, colorCardBorder, app.fSmall)
 
 	// Footer log line
-	app.lblLog = app.addLabel(hwnd, "Ready.", 22, 638, 392, 22, app.fSmall)
+	app.lblLog = app.addLabel(hwnd, "Ready.", 22, 664, 392, 22, app.fSmall)
 
 	app.refreshLabels()
 	if app.tools.Scrcpy == "" || app.tools.Adb == "" {

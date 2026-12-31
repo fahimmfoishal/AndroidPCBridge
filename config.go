@@ -27,6 +27,7 @@ type BridgeConfig struct {
 	PerformanceMode        string `json:"performanceMode"`
 	MaxSize                int    `json:"maxSize"`
 	UseUHIDMouse           bool   `json:"useUhidMouse"`
+	StartWithWindows       bool   `json:"startWithWindows"`
 }
 
 func DefaultConfig() BridgeConfig {
@@ -50,6 +51,7 @@ func DefaultConfig() BridgeConfig {
 		PerformanceMode:        "smooth",
 		MaxSize:                1024,
 		UseUHIDMouse:           false,
+		StartWithWindows:       false,
 	}
 }
 

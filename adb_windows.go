@@ -762,3 +762,27 @@ func downloadAndApplySelfUpdate(manifest UpdateManifest, progress func(string)) 
 	return cmd.Start()
 }
 
+func setStartWithWindows(enable bool) error {
+	const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+	const valueName = "AndroidPCBridge"
+	if !enable {
+		_, _, err := runHiddenCmd("reg.exe", []string{"delete", runKey, "/v", valueName, "/f"}, 5*time.Second)
+		// Ignore error if value does not exist
+		if err != nil {
+			return nil
+		}
+		return nil
+	}
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmdValue := fmt.Sprintf(`"%s" --connect`, exePath)
+	_, errOut, runErr := runHiddenCmd("reg.exe", []string{"add", runKey, "/v", valueName, "/t", "REG_SZ", "/d", cmdValue, "/f"}, 5*time.Second)
+	if runErr != nil {
+		return fmt.Errorf("%v %s", runErr, errOut)
+	}
+	return nil
+}
+
+
