@@ -1,6 +1,6 @@
 {
-  "version": "1.2.1",
-  "url": "https://github.com/fahimmfoishal/AndroidPCBridge/releases/download/v1.2.1/AndroidPCBridge.exe",
-  "sha256": "fa20ba523dbd0513c2d61d015518b92389d59bc3fd48348ff5c42a6a74de4820",
-  "notes": "Release v1.2.1: Built automatically from GitHub Actions with SHA-256 verification."
+  "version": "1.2.2",
+  "url": "https://github.com/fahimmfoishal/AndroidPCBridge/releases/download/v1.2.2/AndroidPCBridge.exe",
+  "sha256": "ed7719e0817cc55d72af14e1c0e7ba3f7beccfc1958bf7e4624779de962fe25b",
+  "notes": "Release v1.2.2: Built automatically from GitHub Actions with SHA-256 verification."
 }
