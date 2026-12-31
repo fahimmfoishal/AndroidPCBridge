@@ -37,6 +37,7 @@ const (
 	dtSingleLine     = 0x0020
 	dtLeft           = 0x0000
 	dtRight          = 0x0002
+	dtNoPrefix       = 0x00000800
 	dtEndEllipsis    = 0x00008000
 	swHide           = 0
 	swShow           = 5
@@ -711,7 +712,7 @@ func drawTextAt(hdc uintptr, text string, rc rect, font uintptr, col rgb, flags 
 	_, _, _ = procSetBkMode.Call(hdc, transparentBk)
 	_, _, _ = procSetTextColor.Call(hdc, uintptr(col.colorRef()))
 	r := rc
-	_, _, _ = procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(u16(text))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), uintptr(flags))
+	_, _, _ = procDrawTextW.Call(hdc, uintptr(unsafe.Pointer(u16(text))), ^uintptr(0), uintptr(unsafe.Pointer(&r)), uintptr(flags|dtNoPrefix))
 	_, _, _ = procSelectObject.Call(hdc, oldF)
 }
 
