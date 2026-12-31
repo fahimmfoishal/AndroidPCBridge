@@ -346,6 +346,8 @@ type App struct {
 	currentDev    AdbDevice
 	battery       int
 	hasBattery    bool
+	pingMs        int
+	hasPing       bool
 	callInfo      CallInfo
 	lastCallState int
 	logText       string
@@ -684,6 +686,8 @@ func (a *App) refreshLabels() {
 	dev := a.currentDev
 	batt := a.battery
 	hasBatt := a.hasBattery
+	pingMs := a.pingMs
+	hasPing := a.hasPing
 	call := a.callInfo
 	a.mu.Unlock()
 
@@ -714,7 +718,11 @@ func (a *App) refreshLabels() {
 	if hasBatt {
 		battTxt = fmt.Sprintf("%d%%", batt)
 	}
-	setText(a.lblDevice, fmt.Sprintf("Device: %s   |   Battery: %s", model, battTxt))
+	if dev.IsWifi && hasPing {
+		setText(a.lblDevice, fmt.Sprintf("%s  |  %s  |  Ping: %dms", model, battTxt, pingMs))
+	} else {
+		setText(a.lblDevice, fmt.Sprintf("Device: %s   |   Battery: %s", model, battTxt))
+	}
 
 	appTag := ""
 	if call.AppName != "" {
@@ -965,7 +973,8 @@ func (a *App) sendKeyAsync(code string) {
 
 func (a *App) startPoller() {
 	go func() {
-		ticker := time.NewTicker(1250 * time.Millisecond)
+		// 3s cadence prevents background dumpsys calls from stalling scrcpy's video encoder over Wi-Fi.
+		ticker := time.NewTicker(3000 * time.Millisecond)
 		defer ticker.Stop()
 		tick := 0
 		for {
@@ -996,6 +1005,7 @@ func (a *App) startPoller() {
 					wasConn := a.connected
 					a.connected = false
 					a.hasBattery = false
+					a.hasPing = false
 					a.callInfo = CallInfo{State: 0, Label: "Idle"}
 					a.lastCallState = 0
 					a.mu.Unlock()
@@ -1016,25 +1026,44 @@ func (a *App) startPoller() {
 					}
 				}
 
-				batt := 0
-				hasBatt := false
 				a.mu.Lock()
-				batt = a.battery
-				hasBatt = a.hasBattery
+				batt := a.battery
+				hasBatt := a.hasBattery
+				pingMs := a.pingMs
+				hasPing := a.hasPing
+				call := a.callInfo
 				a.mu.Unlock()
-				if !hasBatt || tick%10 == 0 || dev.Serial != prevDev.Serial {
+
+				if !hasBatt || tick%20 == 0 || dev.Serial != prevDev.Serial {
 					if b, ok := getPhoneBattery(tools.Adb, dev.Serial); ok {
 						batt = b
 						hasBatt = true
 					}
 				}
+				if dev.IsWifi && (!hasPing || tick%5 == 0 || dev.Serial != prevDev.Serial) {
+					if ms, ok := measureWifiPingMs(dev.Serial); ok {
+						pingMs = ms
+						hasPing = true
+					}
+				} else if !dev.IsWifi {
+					hasPing = false
+				}
 
-				call := getCombinedCallInfo(tools.Adb, dev.Serial)
+				if alertOn {
+					// Run heavy notification check every 2nd tick (~6s) to eliminate periodic frame drops.
+					includeVoIP := (tick%2 == 0)
+					call = getCombinedCallInfo(tools.Adb, dev.Serial, includeVoIP)
+				} else {
+					call = CallInfo{State: 0, Label: "Idle"}
+				}
+
 				a.mu.Lock()
 				a.connected = true
 				a.currentDev = dev
 				a.battery = batt
 				a.hasBattery = hasBatt
+				a.pingMs = pingMs
+				a.hasPing = hasPing
 				a.callInfo = call
 				a.lastCallState = call.State
 				a.mu.Unlock()

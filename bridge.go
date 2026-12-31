@@ -259,6 +259,8 @@ func ParseIPPort(input string, defaultPort int) (string, int, bool) {
 // ResolvePerformancePreset returns (maxSize, bitRate, maxFPS, shortLabel) for a given mode.
 func ResolvePerformancePreset(mode string) (int, string, int, string) {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "ultra":
+		return 800, "1500K", 60, "Ultra Smooth"
 	case "balanced":
 		return 1280, "4M", 60, "Balanced"
 	case "hd":
@@ -270,12 +272,14 @@ func ResolvePerformancePreset(mode string) (int, string, int, string) {
 
 func NextPerformanceMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "ultra":
+		return "smooth"
 	case "smooth":
 		return "balanced"
 	case "balanced":
 		return "hd"
 	default:
-		return "smooth"
+		return "ultra"
 	}
 }
 
@@ -381,7 +385,7 @@ func ExtractZipSafe(zipPath, destDir string) error {
 }
 
 // AppVersion is the current release version of AndroidPCBridge.exe.
-const AppVersion = "1.2.1"
+const AppVersion = "1.2.2"
 
 // UpdateManifest describes an available remote update for AndroidPCBridge.exe.
 type UpdateManifest struct {

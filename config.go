@@ -80,7 +80,7 @@ func LoadConfigFromPath(path string) BridgeConfig {
 		cfg.UpdateURL = DefaultConfig().UpdateURL
 	}
 	mode := cfg.PerformanceMode
-	if mode != "smooth" && mode != "balanced" && mode != "hd" {
+	if mode != "ultra" && mode != "smooth" && mode != "balanced" && mode != "hd" {
 		cfg.PerformanceMode = "smooth"
 	}
 	return cfg

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -211,8 +212,10 @@ func getPhoneBattery(adbPath, serial string) (int, bool) {
 }
 
 func getPhoneCallInfo(adbPath, serial string) CallInfo {
-	out, _, err := runAdb(adbPath, 3*time.Second, "-s", serial, "shell", "dumpsys", "telephony.registry")
-	if err != nil {
+	// Filter on-device so only ~100 bytes cross Wi-Fi instead of the full telephony registry dump.
+	cmd := "dumpsys telephony.registry 2>/dev/null | grep -E 'mCallState=|mCallIncomingNumber='"
+	out, _, err := runAdb(adbPath, 3*time.Second, "-s", serial, "shell", cmd)
+	if err != nil && strings.TrimSpace(out) == "" {
 		return CallInfo{State: -1, Label: "Unknown"}
 	}
 	return ParseCallState(out)
@@ -228,10 +231,26 @@ func getVoIPCallInfo(adbPath, serial string) CallInfo {
 	return ParseIncomingVoIPCall(out)
 }
 
-func getCombinedCallInfo(adbPath, serial string) CallInfo {
+func getCombinedCallInfo(adbPath, serial string, includeVoIP bool) CallInfo {
 	sim := getPhoneCallInfo(adbPath, serial)
+	if !includeVoIP {
+		return sim
+	}
 	voip := getVoIPCallInfo(adbPath, serial)
 	return MergeCallInfo(sim, voip)
+}
+
+func measureWifiPingMs(serial string) (int, bool) {
+	if !reWifiSerial.MatchString(serial) {
+		return 0, false
+	}
+	start := time.Now()
+	conn, err := net.DialTimeout("tcp", serial, 1200*time.Millisecond)
+	if err != nil {
+		return 0, false
+	}
+	_ = conn.Close()
+	return int(time.Since(start).Milliseconds()), true
 }
 
 func sendPhoneKey(adbPath, serial, keyCode string) error {

@@ -215,11 +215,15 @@ func TestCompareSemverAndUpdateManifest(t *testing.T) {
 }
 
 func TestPerformancePresetsAndUHID(t *testing.T) {
+	szU, brU, fpsU, lblU := ResolvePerformancePreset("ultra")
+	if szU != 800 || brU != "1500K" || fpsU != 60 || lblU != "Ultra Smooth" {
+		t.Fatalf("unexpected ultra preset: %d %s %d %s", szU, brU, fpsU, lblU)
+	}
 	sz, br, fps, lbl := ResolvePerformancePreset("smooth")
 	if sz != 1024 || br != "2M" || fps != 60 || lbl != "Smooth (Wi-Fi)" {
 		t.Fatalf("unexpected smooth preset: %d %s %d %s", sz, br, fps, lbl)
 	}
-	if NextPerformanceMode("smooth") != "balanced" || NextPerformanceMode("balanced") != "hd" || NextPerformanceMode("hd") != "smooth" {
+	if NextPerformanceMode("ultra") != "smooth" || NextPerformanceMode("smooth") != "balanced" || NextPerformanceMode("balanced") != "hd" || NextPerformanceMode("hd") != "ultra" {
 		t.Fatal("unexpected preset cycling order")
 	}
 
