@@ -327,6 +327,7 @@ type App struct {
 	lblPopNum   uintptr
 	btnPopAns   uintptr
 	btnPopRej   uintptr
+	btnPopMute  uintptr
 
 	// Pair dialog controls
 	editConn   uintptr
@@ -1101,25 +1102,23 @@ func (a *App) showCallPopup() {
 	}
 
 	titleTxt := "INCOMING PHONE CALL"
-	ansTxt := "Answer"
-	rejTxt := "Reject"
 	if isVoip {
 		titleTxt = "INCOMING " + strings.ToUpper(call.AppName) + " CALL"
-		if strings.Contains(strings.ToLower(call.AppName), "whatsapp") {
-			ansTxt = "Open WhatsApp"
-		} else {
-			ansTxt = "Open Phone"
-		}
-		rejTxt = "Phone Screen"
 	}
 	setText(a.lblPopTitle, titleTxt)
+
 	if st, ok := a.btns[a.btnPopAns]; ok {
-		st.Text = ansTxt
+		st.Text = "Receive Call"
 		a.btns[a.btnPopAns] = st
 		_, _, _ = procInvalidateRect.Call(a.btnPopAns, 0, 1)
 	}
+	if st, ok := a.btns[a.btnPopMute]; ok {
+		st.Text = "Mute"
+		a.btns[a.btnPopMute] = st
+		_, _, _ = procInvalidateRect.Call(a.btnPopMute, 0, 1)
+	}
 	if st, ok := a.btns[a.btnPopRej]; ok {
-		st.Text = rejTxt
+		st.Text = "Cancel"
 		a.btns[a.btnPopRej] = st
 		_, _, _ = procInvalidateRect.Call(a.btnPopRej, 0, 1)
 	}
@@ -1132,8 +1131,8 @@ func (a *App) showCallPopup() {
 
 	var wa rect
 	_, _, _ = procSystemParamsInfoW.Call(spiGetWorkArea, 0, uintptr(unsafe.Pointer(&wa)), 0)
-	pw := a.s(376)
-	ph := a.s(146)
+	pw := a.s(404)
+	ph := a.s(150)
 	x := wa.Right - pw - a.s(16)
 	y := wa.Bottom - ph - a.s(16)
 	const swpNoActivate = 0x0010
@@ -1171,16 +1170,16 @@ func (a *App) createCallPopup() {
 		uintptr(unsafe.Pointer(className)),
 		uintptr(unsafe.Pointer(u16("Incoming Call"))),
 		wsPopup|wsBorder,
-		0, 0, uintptr(a.s(376)), uintptr(a.s(146)),
+		0, 0, uintptr(a.s(404)), uintptr(a.s(150)),
 		0, 0, a.hInstance, 0,
 	)
 	setDarkTitleBar(hwnd)
 	a.callWnd = hwnd
-	a.lblPopTitle = a.addLabel(hwnd, "INCOMING PHONE CALL", 18, 14, 340, 22, a.fBold)
-	a.lblPopNum = a.addLabel(hwnd, "Check phone screen", 18, 40, 340, 30, a.fCallBig)
-	a.btnPopAns = a.addButton(hwnd, idPopAnswer, "Answer", 18, 86, 114, 38, colorBtnGreen, colorBtnGreenDark, 0, a.fBold)
-	a.btnPopRej = a.addButton(hwnd, idPopReject, "Reject", 140, 86, 114, 38, colorBtnRed, colorBtnRedDark, 0, a.fBold)
-	a.addButton(hwnd, idPopMute, "Mute PC", 262, 86, 96, 38, colorBtnSlate, colorBtnSlateDark, 0, a.fNorm)
+	a.lblPopTitle = a.addLabel(hwnd, "INCOMING PHONE CALL", 18, 14, 368, 22, a.fBold)
+	a.lblPopNum = a.addLabel(hwnd, "Check phone screen", 18, 42, 368, 30, a.fCallBig)
+	a.btnPopAns = a.addButton(hwnd, idPopAnswer, "Receive Call", 18, 88, 126, 40, colorBtnGreen, colorBtnGreenDark, 0, a.fBold)
+	a.btnPopMute = a.addButton(hwnd, idPopMute, "Mute", 154, 88, 108, 40, colorBtnSlate, colorBtnSlateDark, 0, a.fBold)
+	a.btnPopRej = a.addButton(hwnd, idPopReject, "Cancel", 272, 88, 114, 40, colorBtnRed, colorBtnRedDark, 0, a.fBold)
 }
 
 func (a *App) showPairDialog() {
@@ -1277,25 +1276,41 @@ func (a *App) callWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uint
 				if !bringWhatsAppToFront() {
 					msg := openWhatsAppDesktop()
 					a.postLog(msg)
+				} else {
+					a.postLog("WhatsApp brought to front — receive call with PC mic!")
 				}
 			} else if isVoip {
 				bringScrcpyToFront()
+				a.postLog("Phone screen opened — answer call on your phone.")
 			} else {
 				a.sendKeyAsync("5")
 				bringScrcpyToFront()
+				a.postLog("Call answered on phone (no Bluetooth: talk on phone).")
 			}
 			a.hideCallPopup()
+		case idPopMute:
+			// Silence ringtone on PC and phone WITHOUT declining or hanging up.
+			stopRingSound()
+			a.sendKeyAsync("25") // KEYCODE_VOLUME_DOWN silences incoming ring on Android
+			setText(a.lblPopTitle, "MUTED — CALL STILL RINGING")
+			if st, ok := a.btns[a.btnPopMute]; ok {
+				st.Text = "Muted"
+				a.btns[a.btnPopMute] = st
+				_, _, _ = procInvalidateRect.Call(a.btnPopMute, 0, 1)
+			}
+			a.postLog("Ringtone muted on both PC & phone (call still ringing).")
 		case idPopReject:
 			a.mu.Lock()
 			call := a.callInfo
 			a.mu.Unlock()
+			// Cancel on both PC and phone.
+			a.sendKeyAsync("6") // KEYCODE_ENDCALL
 			if call.AppName != "" && call.AppName != "Phone" {
 				bringScrcpyToFront()
+				a.postLog("Cancel sent to phone (tap Decline on screen if app stays ringing).")
 			} else {
-				a.sendKeyAsync("6")
+				a.postLog("Call canceled on both PC & phone.")
 			}
-			a.hideCallPopup()
-		case idPopMute:
 			a.hideCallPopup()
 		}
 		return 0
