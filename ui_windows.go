@@ -822,6 +822,42 @@ func (a *App) doConnect() {
 	}()
 }
 
+func (a *App) restartScrcpyIfOpen(doneMsg string) {
+	a.mu.Lock()
+	conn := a.connected
+	dev := a.currentDev
+	tools := a.tools
+	cfg := a.cfg
+	busy := a.busyConnect
+	a.mu.Unlock()
+
+	if !conn || busy || tools.Scrcpy == "" || dev.Serial == "" || findWindowByTitle("my android phone", "scrcpy") == 0 {
+		a.postLog(doneMsg + " (Takes effect next Connect.)")
+		return
+	}
+
+	a.postLog("Applying change to Phone Screen...")
+	go func() {
+		a.mu.Lock()
+		if a.busyConnect {
+			a.mu.Unlock()
+			return
+		}
+		a.busyConnect = true
+		a.mu.Unlock()
+		defer func() {
+			a.mu.Lock()
+			a.busyConnect = false
+			a.mu.Unlock()
+		}()
+		if _, err := startScrcpy(tools.Scrcpy, dev.Serial, cfg); err != nil {
+			a.postLog("Restart error: " + err.Error())
+			return
+		}
+		a.postLog(doneMsg)
+	}()
+}
+
 func (a *App) doInstallScrcpyOrWA() {
 	a.mu.Lock()
 	if a.busyInstall {
@@ -1539,6 +1575,7 @@ func (a *App) mainWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uint
 			a.mu.Unlock()
 			_ = SaveConfigToPath(ConfigFilePath(), cfg)
 			_, _, _ = procInvalidateRect.Call(lParam, 0, 1)
+			a.restartScrcpyIfOpen("Screen-off setting applied!")
 		case idChkAutoWA:
 			a.mu.Lock()
 			a.cfg.AutoLaunchWhatsApp = !a.cfg.AutoLaunchWhatsApp
@@ -1560,7 +1597,11 @@ func (a *App) mainWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uint
 			a.mu.Unlock()
 			_ = SaveConfigToPath(ConfigFilePath(), cfg)
 			_, _, _ = procInvalidateRect.Call(lParam, 0, 1)
-			a.postLog("Phone audio setting saved! Reconnect Phone Screen to apply.")
+			if cfg.EnableAudio {
+				a.restartScrcpyIfOpen("PC audio ON — phone videos/Reels play on PC!")
+			} else {
+				a.restartScrcpyIfOpen("PC audio OFF — phone videos/Reels stay on phone.")
+			}
 		case idChkUHID:
 			a.mu.Lock()
 			a.cfg.UseUHIDMouse = !a.cfg.UseUHIDMouse
@@ -1568,7 +1609,7 @@ func (a *App) mainWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uint
 			a.mu.Unlock()
 			_ = SaveConfigToPath(ConfigFilePath(), cfg)
 			_, _, _ = procInvalidateRect.Call(lParam, 0, 1)
-			a.postLog("UHID Mouse Fix saved! Reconnect Phone Screen to apply.")
+			a.restartScrcpyIfOpen("Mouse mode updated!")
 		case idChkAutoBoot:
 			a.mu.Lock()
 			newVal := !a.cfg.StartWithWindows
@@ -1723,7 +1764,7 @@ func RunApp(autoConnect bool) {
 	app.addCheckbox(hwnd, idChkScreenOff, "Turn Phone Screen Off", 222, 400, 192, 24)
 	app.addCheckbox(hwnd, idChkAutoWA, "Auto-open WhatsApp", 20, 426, 196, 24)
 	app.addCheckbox(hwnd, idChkPlayRing, "Play Ring Sound on PC", 222, 426, 192, 24)
-	app.addCheckbox(hwnd, idChkAudio, "Phone Audio on PC", 20, 452, 196, 24)
+	app.addCheckbox(hwnd, idChkAudio, "Reels/Media Sound on PC", 20, 452, 196, 24)
 	app.addCheckbox(hwnd, idChkUHID, "UHID Mouse Fix", 222, 452, 192, 24)
 	app.addCheckbox(hwnd, idChkAutoBoot, "Start & Auto-Connect when PC turns on", 20, 478, 394, 24)
 
