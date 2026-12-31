@@ -1,0 +1,6 @@
+{
+  "version": "1.1.0",
+  "url": "https://github.com/fahimmfoishal/AndroidPCBridge/releases/download/v1.1.0/AndroidPCBridge.exe",
+  "sha256": "a12ad6ebecbc8f4ba421f934de0483096811305a02fa6458937cd61ff8c5a83f",
+  "notes": "Unified SIM + WhatsApp/VoIP call detection, Edge Web App calling, window height fix, and built-in GitHub 1-click auto-updater."
+}

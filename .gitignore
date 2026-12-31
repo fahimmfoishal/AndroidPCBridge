@@ -1,0 +1,7 @@
+*.exe
+*.exe.bak
+*.zip
+config.json
+tools/
+scrcpy/
+_apply_update.bat
